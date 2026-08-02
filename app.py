@@ -9,22 +9,22 @@ st.set_page_config(page_title="Ottawa Tree Canopy Explorer", layout="wide")
 st.title("🌳 Ottawa Urban Tree Canopy")
 st.caption("Interactive map exploring Ottawa's 300,000+ public urban trees using Open Data.")
 
-
-# Load dataset efficiently directly from Open Ottawa URL
+# Load dataset directly from Open Ottawa URL
 @st.cache_data
 def load_data():
 
-    url = "https://opendata.arcgis.com/datasets/1b07851e367d4c68832a5a54456a1b02_0.csv"
+    url = "https://open.ottawa.ca/datasets/ottawa::tree-inventory.csv"
     
     try:
         df = pd.read_csv(url, low_memory=False)
     except Exception:
-        # Local fallback if offline
-        df = pd.read_csv("Tree_Inventory.csv", low_memory=False)
+
+        url_alt = "https://maps.ottawa.ca/arcgis/rest/services/Forestry/MapServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=json"
+        df = pd.read_json(url_alt)
         
     df.columns = [c.upper() for c in df.columns]
     
-
+    # Check coordinate format
     if 'LATITUDE' in df.columns and 'LONGITUDE' in df.columns and df['LATITUDE'].notna().any():
         df['LAT'] = pd.to_numeric(df['LATITUDE'], errors='coerce')
         df['LON'] = pd.to_numeric(df['LONGITUDE'], errors='coerce')
@@ -49,13 +49,13 @@ def load_data():
         
     return df
 
-with st.spinner("Transforming 300,000+ Ottawa tree coordinates onto the map..."):
+with st.spinner("Downloading and processing Ottawa tree dataset..."):
     df = load_data()
 
-
+# --- SIDEBAR CONTROLS ---
 st.sidebar.header("Filter Options")
 
-
+#Ward Filter
 all_wards = ["All Wards"] + sorted([str(w) for w in df['WARD'].dropna().unique()])
 selected_ward = st.sidebar.selectbox("Select Ward", all_wards)
 
@@ -64,24 +64,24 @@ if selected_ward != "All Wards":
 else:
     filtered_df = df
 
-
+#Species Filter
 species_list = ["All Species"] + sorted(list(filtered_df['SPECIES'].unique()))
 selected_species = st.sidebar.selectbox("Select Tree Species", species_list)
 
 if selected_species != "All Species":
     filtered_df = filtered_df[filtered_df['SPECIES'] == selected_species]
 
-
+#Performance slider
 max_trees = st.sidebar.slider("Max Trees to Display on Map", 1000, 50000, 15000, step=1000)
 map_data = filtered_df.head(max_trees)
 
-
+# --- DISPLAY METRICS ---
 col1, col2, col3 = st.columns(3)
 col1.metric("Matching Trees", f"{len(filtered_df):,}")
 col2.metric("Displayed on Map", f"{len(map_data):,}")
 col3.metric("Unique Species Found", f"{filtered_df['SPECIES'].nunique():,}")
 
-
+# --- MAP RENDERING ---
 st.subheader("Interactive Map")
 
 if len(map_data) > 0:
